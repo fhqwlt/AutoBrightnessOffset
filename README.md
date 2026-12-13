@@ -2,6 +2,7 @@
 
 **[下载 APK](https://github.com/fhqwlt/AutoBrightnessOffset/releases/latest)** · 无需 root
 
+[English](README.en.md) | 简体中文
 
 在手机**系统原本的亮度曲线上**整体加/减一个偏移量，一次设定后长期自动生效。不需要 root。
 
@@ -14,6 +15,15 @@ adb install AutoBrightnessOffset.apk
 ```
 
 要求 Android 8.0（API 26）及以上。
+
+APK 是自签名的（RSA 2048，有效期至 2056 年），没上任何应用商店，第一次装会撞上几道系统级拦截，包本身没问题：
+
+- **"禁止安装未知来源应用"**：允许浏览器或文件管理器安装，同一来源之后不再问。
+- **Play Protect 提示"未识别的应用"**：点"仍要安装"。只是 Google 没见过这个包。
+- **小米 / 红米「纯净模式」**：设置 → 应用设置 → 纯净模式 → 关闭。
+- **华为 / 荣耀**：需先在 设置 → 系统和更新 → 纯净模式 里关掉，否则会被导去应用市场。
+- **微信 / QQ 里下不动 APK**：内置浏览器限制，换系统浏览器打开 Release 页面。
+- **覆盖安装签名冲突**：装过用别的密钥签的同名包，先卸载再装。
 
 ## 首次配置（三步，之后不用再管）
 
@@ -50,7 +60,7 @@ pwsh -File build.ps1             # 输出 AutoBrightnessOffset.apk
 pwsh -File build.ps1 -Clean      # 彻底重编
 ```
 
-签名信息：`keystore.jks         本地签名库（不入库，自行用 keytool 生成）
+签名信息：`keystore.jks`（本地签名库，不入库，自行用 keytool 生成）
 **后续升级覆盖安装必须用同一个 keystore**，否则系统会拒绝安装。
 
 ## 实机验证记录（MEIZU 20 Pro / Android 16 / Flyme 12.6）

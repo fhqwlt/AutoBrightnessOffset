@@ -47,7 +47,7 @@ pwsh -File build.ps1             # 输出 AutoBrightnessOffset.apk
 pwsh -File build.ps1 -Clean      # 彻底重编
 ```
 
-签名信息：`keystore.jks`，alias = `app`，storepass = keypass = `brightness`。
+签名信息：`keystore.jks         本地签名库（不入库，自行用 keytool 生成）
 **后续升级覆盖安装必须用同一个 keystore**，否则系统会拒绝安装。
 
 ## 实机验证记录（MEIZU 20 Pro / Android 16 / Flyme 12.6）

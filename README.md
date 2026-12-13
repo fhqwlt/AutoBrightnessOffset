@@ -77,3 +77,13 @@ src/com/zbright/offset/
 build.ps1                            离线构建脚本
 fetch-toolchain.ps1                  工具链下载脚本
 ```
+
+---
+
+## 赞赏
+
+用得上就好。如果愿意请我喝杯咖啡，扫这个码，金额随意：
+
+<p align="center">
+  <img src="assets/reward/wechat.png" width="240" alt="微信收款码">
+</p>

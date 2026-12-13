@@ -2,7 +2,7 @@
 
 **[Download APK](https://github.com/fhqwlt/AutoBrightnessOffset/releases/latest)** · No root required
 
-简体中文 | English
+[简体中文](README.md) | **English**
 
 Applies a fixed offset **on top of your phone's own auto-brightness curve**. Set it once and it keeps working on its own. No root.
 

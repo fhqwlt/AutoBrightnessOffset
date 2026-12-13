@@ -1,5 +1,8 @@
 # 亮度偏移 (Brightness Offset)
 
+**[下载 APK](https://github.com/fhqwlt/AutoBrightnessOffset/releases/latest)** · 无需 root
+
+
 在手机**系统原本的亮度曲线上**整体加/减一个偏移量，一次设定后长期自动生效。不需要 root。
 
 ## 安装

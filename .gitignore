@@ -1,0 +1,13 @@
+# 离线构建工具链（fetch-toolchain.ps1 可重新下载，约 300MB）
+.toolchain/
+
+# 构建中间产物
+build/
+
+# 签名密钥，绝不入库
+*.jks
+*.keystore
+keystore.jks
+
+# 签名中间文件
+*.idsig

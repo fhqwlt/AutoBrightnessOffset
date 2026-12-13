@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">亮度偏移</string>
+    <string name="service_label">亮度偏移 · 自动接管</string>
+    <string name="acc_desc">按手机原有亮度曲线自动调节屏幕亮度，并叠加你设定的偏移量。开启后会关闭系统自动亮度、由本服务接管，不显示悬浮窗，不读取任何界面内容。</string>
+</resources>

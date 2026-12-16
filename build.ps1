@@ -48,8 +48,8 @@ Write-Host '[2/6] aapt2 link'
     --java (Join-Path $OUT 'gen') `
     --min-sdk-version 26 `
     --target-sdk-version 34 `
-    --version-code 2 `
-    --version-name '1.1' `
+    --version-code 3 `
+    --version-name '1.2' `
     (Join-Path $OUT 'res.zip')
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link 失败' }
 

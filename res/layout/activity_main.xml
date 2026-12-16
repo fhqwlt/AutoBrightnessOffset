@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scrollRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true">
@@ -43,6 +44,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:lines="2"
             android:text="等待服务…"
             android:textSize="13sp" />
 
@@ -103,6 +105,185 @@
             android:text="左：更暗      右：更亮"
             android:textSize="12sp" />
 
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="30dp"
+            android:text="夜间压暗"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="夜间时段在「曲线 + 偏移量」的基础上直接再减一档（默认减 90），减多少就写多少，起止各留 40 分钟渐变，不会整点忽然变暗；生效期间本应用界面自动转黑色夜间主题。"
+            android:textSize="12sp" />
+
+        <Switch
+            android:id="@+id/swNight"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="启用夜间压暗" />
+
+        <TextView
+            android:id="@+id/tvNightPercent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="夜间再减 90"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <SeekBar
+            android:id="@+id/sbNightPercent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="60"
+            android:progress="35" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="左：更暗      右：更亮"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvNightStart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="夜间开始 22:00"
+            android:textSize="14sp" />
+
+        <SeekBar
+            android:id="@+id/sbNightStart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="23"
+            android:progress="22" />
+
+        <TextView
+            android:id="@+id/tvNightEnd"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="夜间结束 07:00"
+            android:textSize="14sp" />
+
+        <SeekBar
+            android:id="@+id/sbNightEnd"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="23"
+            android:progress="7" />
+
+        <TextView
+            android:id="@+id/tvNightNow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:lines="2"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="夜间主题"
+            android:textSize="14sp" />
+
+        <Spinner
+            android:id="@+id/spNightTheme"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:visibility="gone" />
+
+        <RadioGroup
+            android:id="@+id/rgNightTheme"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/rbThemeFollow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="跟随夜间压暗时段" />
+
+            <RadioButton
+                android:id="@+id/rbThemeDark"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="始终黑色主题" />
+
+            <RadioButton
+                android:id="@+id/rbThemeLight"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="始终浅色主题" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="跟随：进入夜间压暗时段就自动切黑，白天切回浅色；常开 / 常关：不受时段影响，一直用这个主题。"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="30dp"
+            android:text="高亮户外模式"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="环境光超过阈值时把亮度直接顶到系统上限，走出强光后自动按曲线回落到室内水平；同时把厂商阳光屏/HBM 开关推到允许，尽量吃到激发亮度。"
+            android:textSize="12sp" />
+
+        <Switch
+            android:id="@+id/swOutdoor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="启用高亮户外模式" />
+
+        <TextView
+            android:id="@+id/tvOutdoorThreshold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="触发阈值：4k lux"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <SeekBar
+            android:id="@+id/sbOutdoor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="10"
+            android:progress="5" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="左：更容易触发      右：更强光才触发"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvOutdoorNow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textSize="12sp" />
+
         <Switch
             android:id="@+id/swEnabled"
             android:layout_width="match_parent"
@@ -114,7 +295,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="说明：开启接管后系统“自动亮度”会被关闭，改由本应用按同一套曲线调节。若要交回系统，关闭上面的开关，再到设置里重新打开自动亮度。"
+            android:text="说明：开启接管后系统“自动亮度”会被关闭，改由本应用按同一套曲线调节，强光下自动顶到上限，夜间再按比例压暗，生效时本界面自动切黑色主题。若要交回系统，关闭上面的开关，再到设置里重新打开自动亮度。"
             android:textSize="12sp" />
 
     </LinearLayout>

@@ -16,7 +16,7 @@ import android.provider.Settings;
 public class AutoBrightnessEngine implements SensorEventListener {
 
     public interface Listener {
-        void onState(float lux, int base, int target, int written);
+        void onState(float lux, int base, int target, int written, boolean outdoor, int nightSub);
     }
 
     /** 界面订阅用，服务不依赖它 */
@@ -31,6 +31,13 @@ public class AutoBrightnessEngine implements SensorEventListener {
     private volatile float smooth = -1f;
     private int lastTarget = -1;
     private int lastWritten = -1;
+    private volatile int curBase = -1;
+    private volatile int curNightSub = 0;
+    
+    private volatile boolean outdoorOn = false;
+    /** 连续同向判定次数，避免一道车灯/闪光就让亮度顶到最大 */
+    private int outdoorStreak = 0;
+    private static final int OUTDOOR_CONFIRM = 3;
     private volatile boolean running = false;
     private long lastPublish = 0L;
 
@@ -61,12 +68,15 @@ public class AutoBrightnessEngine implements SensorEventListener {
         ui.removeCallbacks(modeGuard);
         ui.post(modeGuard);
         evaluate();
+        ui.removeCallbacks(timeTick);
+        ui.postDelayed(timeTick, 15000);
     }
 
     /** 息屏时暂停，避免锁屏期间反复写 setting */
     public void pause() {
         running = false;
         anim.removeCallbacks(tick);
+        ui.removeCallbacks(timeTick);
         if (sm != null) {
             try {
                 sm.unregisterListener(this);
@@ -78,6 +88,10 @@ public class AutoBrightnessEngine implements SensorEventListener {
     public void stop() {
         pause();
         ui.removeCallbacks(modeGuard);
+        if (outdoorOn) {
+            outdoorOn = false;
+            OutdoorMode.exitHbm(ctx);
+        }
     }
 
     @Override
@@ -102,7 +116,29 @@ public class AutoBrightnessEngine implements SensorEventListener {
     public void evaluate() {
         if (smooth < 0f) return;
         int base = curve.luxToSetting(smooth);
-        int target = clamp(base + OffsetStore.getOffset(ctx));
+        curBase = base;
+
+        // 夜间直接在"曲线 + 偏移"的基础上再减一个固定量（默认 90），不用百分比系数
+        curNightSub = NightSchedule.currentSubtract(ctx);
+
+        // 户外高亮优先级最高：强光下直接顶到 setting 上限
+        boolean want = OutdoorMode.decide(ctx, smooth, outdoorOn);
+        if (want != outdoorOn) {
+            if (++outdoorStreak >= OUTDOOR_CONFIRM) {
+                outdoorOn = want;
+                outdoorStreak = 0;
+                if (outdoorOn) OutdoorMode.enterHbm(ctx);
+                else OutdoorMode.exitHbm(ctx);
+            }
+        } else {
+            outdoorStreak = 0;
+        }
+        int target;
+        if (outdoorOn) {
+            target = curve.settingMax;
+        } else {
+            target = clamp(base + OffsetStore.getOffset(ctx) - curNightSub);
+        }
         if (lastTarget >= 0 && Math.abs(target - lastTarget) < Math.max(1, curve.settingMax / 100)) {
             return;
         }
@@ -161,6 +197,20 @@ public class AutoBrightnessEngine implements SensorEventListener {
         }
     }
 
+    /**
+     * 定时复核。环境光没变化时不会有传感器回调，
+     * 但 22:00 到点、以及过渡段里系数每分钟都在变，必须靠这个定时器把新值推下去。
+     */
+    private final Runnable timeTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            evaluate();
+            publish();
+            ui.postDelayed(this, 30000);
+        }
+    };
+
     /** 有人把系统自动亮度重新打开时，拉回手动模式 */
     private final Runnable modeGuard = new Runnable() {
         @Override
@@ -189,7 +239,7 @@ public class AutoBrightnessEngine implements SensorEventListener {
         lastPublish = now;
         Listener l = listener;
         if (l != null) {
-            l.onState(smooth, curve.luxToSetting(smooth), lastTarget, lastWritten);
+            l.onState(smooth, curBase, lastTarget, lastWritten, outdoorOn, curNightSub);
         }
     }
 }

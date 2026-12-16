@@ -6,6 +6,8 @@
 
 Applies a fixed offset **on top of your phone's own auto-brightness curve**. Set it once and it keeps working on its own. No root.
 
+It can also **step the whole curve down at night**: inside a time window (default 22:00–07:00) it simply subtracts a fixed amount (default 90) on top of your normal offset, so a brightness that feels right by day is less harsh in bed. In the opposite direction, **outdoor mode drives the screen to maximum brightness** in strong light and ramps back down when you step out of the sun.
+
 ## Install
 
 Copy `AutoBrightnessOffset.apk` to the phone and install it (allow "unknown sources"), or:
@@ -30,8 +32,36 @@ The APK is self-signed (RSA 2048, valid until 2056) and is not distributed throu
 1. Open the app → "Grant: Modify system settings" → find "Brightness Offset" in the list → allow
 2. Go back → "Enable: Accessibility service" → find "Brightness Offset · Auto control" → turn it on
 3. Drag the "Offset" slider to the amount you want (negative is darker, positive is brighter). The slider spans ±(settingMax ÷ 4) — ±511 on this device, not a fixed ±100
+4. (Optional) Under "Night dimming", set the start/end hour and how much to subtract at night, e.g. 22:00–07:00 by 90
+5. (Optional) Under "Outdoor highlight", set the trigger threshold; 4k lux by default
 
 Quit the app when done. **No persistent notification is needed**: the accessibility service is bound automatically by the system after boot, which is exactly why it is used as the carrier.
+
+### How night dimming is computed
+
+```
+combined = curve(lux) + offset
+written  = clamp( combined − night deduction )     deduction ∈ [0, configured], default 90
+```
+
+- No percentage factor: it **subtracts a fixed amount in the darker direction** on top of your normal offset, so what you set is what you get
+- The deduction ramps linearly over **40 minutes at each end** (0 → target), so 22:00 doesn't snap darker; it fades back to 0 by 07:00
+- It **re-checks every 30 seconds**, so the switch happens on time even if the phone is lying still
+- Backlight only — nothing is drawn on top of the screen
+- The UI theme has its own three-way switch: follow the night window / always dark / always light. In "follow", the app turns dark when the window starts and light again by day
+- Changing the theme rebuilds the activity, and the app restores the exact scroll anchor, so dragging the hour slider into the window does not throw you back to the top
+
+### How outdoor highlight is computed
+
+```
+if ambient ≥ threshold        → written = settingMax (2047)
+if ambient < threshold × 0.8  → back to the curve (night deduction and offset apply as usual)
+```
+
+- Threshold adjustable **500 lux ~ 24k lux**, 4k lux by default; the exit threshold is 80% of it, so you don't flap around the boundary
+- Three consecutive samples must agree, so a passing headlight won't slam the screen to full brightness
+- Highest priority: while active, neither the night deduction nor the offset applies — it is plain maximum brightness
+- That maximum is the **setting ceiling, 2047 (≈491.6 nits here)**. The burst brightness above it (HBM, 1086 nits peak on this device) is gated by the ROM on "ambient ≥ 8000 lux + auto brightness", and no public API lets a third-party app force it; the app does push the vendor `hbm_switch_state` while in outdoor mode and restores it on exit, so how much you actually get depends on the ROM
 
 ## Reading the four status lines
 
@@ -40,13 +70,14 @@ Quit the app when done. **No persistent notification is needed**: the accessibil
 | Curve: system config loaded, N light breakpoints | Your model's original auto-brightness curve was parsed successfully |
 | Curve: system config unavailable, using built-in fallback | Your ROM obfuscated the resource name; a generic curve shape is used |
 | Brightness range: 1 ~ 255 | The setting domain of *this* device — not every device uses 255 |
-| Ambient X lux → base A / target B / written C | Live state, where B = A + offset |
+| Ambient X lux → curve A / target C / written D | Live state, where C = A + offset − night deduction. "· Outdoor highlight" is appended while outdoor mode is active (C pinned to the ceiling); "· Night −90" is appended while the night deduction is running |
 
 ## Known limitations (important)
 
 - **The system "Auto brightness" toggle will show as off.** This is unavoidable for any takeover-style approach.
 - The stock implementation also layers sensor fusion, doze freezing, face detection, content-based brightness and HDR policies. Third-party apps get none of that, so stability is slightly below stock.
 - Some ROMs (HyperOS / ColorOS / EMUI) require turning off "Auto brightness" and "Extra dim" manually before writes take effect.
+- **On ROMs with a hard backlight floor, the night deduction is invisible.** Measured on this device (MEIZU 20 Pro / Flyme): writing 8–500 to the setting, a window brightness override of 0.06, and the system's own auto brightness all leave `mBrightnessState` pinned at **0.24389052** (≈499/2047, about 120 nits); only ≥500 scales linearly (800→0.3905, 2047→1.0). In other words the backlight is already sitting on that floor in a dark room: writing 286 (day), 186 and 92 (night −90 to −194) all report 0.24389052 with no visible change. "Subtract 90" therefore only shows up when the daytime value is already above ~590 (900→0.4394, 810→0.3957); in a bedroom at a dozen lux any subtraction lands inside the clamped band. That is a ROM-level floor, not an algorithm problem. Going lower would require software dimming (an overlay), which this version deliberately does not use.
 - Add the app to the battery optimization whitelist so the service isn't frozen.
 - To hand control back: turn off "Enable auto control" inside the app, then re-enable auto brightness in system settings.
 
@@ -87,6 +118,8 @@ src/com/zbright/offset/
   AutoBrightnessEngine.java          sensor → curve → offset → ramped write
   BrightnessCurve.java               reads the framework curve and interpolates
   OffsetStore.java                   offset and toggle storage
+  NightSchedule.java                 night window, deduction amount and UI theme mode
+  OutdoorMode.java                   outdoor threshold table, hysteresis, HBM switch handling
 build.ps1                            offline build script
 fetch-toolchain.ps1                  toolchain download script
 ```

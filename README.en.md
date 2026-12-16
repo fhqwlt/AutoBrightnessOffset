@@ -48,6 +48,13 @@ level → setting:  setting = level × settingMax / 255
 - If a ROM already stores setting-domain values (in the thousands), the last entry >300 disables the scaling
 - Earlier v1.2 builds wrote the raw level values as setting values, which made offset 0 about ten times darker than stock (17.9 lux → 33, system 465). Fixed
 
+### Manual adjustment wins
+
+- When you change brightness by hand (quick settings slider, Settings), the app **does not fight it**: that value is converted into an offset, `offset = manual value + night deduction − curve value`
+- The base stays the untouched system curve, so ambient changes keep following it; only the offset moves
+- Manual values are ignored while outdoor highlight pins the target to the ceiling
+- The app never touches any "keep screen awake" setting. If the screen does not sleep while charging, turn off "Stay awake" in Developer options
+
 ### How night dimming is computed
 
 ```
@@ -113,7 +120,7 @@ Signing: `keystore.jks` (local signing key, not committed — generate your own 
 | Curve read | OK, 18 light breakpoints (via `config_autoBrightnessDisplayValuesNits`) |
 | Setting domain | 8 ~ 2047 (not 255; hardcoding 255 would cap you at 12% brightness) |
 | Takeover works | Manual brightness 494 → computed 31 from 8.44 lux |
-| Resists external writes | Forced to 1500 externally, pulled back to the curve value within 3 s |
+| Manual wins | Setting brightness to 900 by hand is converted into an offset and kept (the app stays around 900 instead of pulling it back) |
 | Matches stock | Same ambient: offset 0 wrote 474, system auto brightness wrote 465 (2% apart) |
 | Offset applied | 17.9 lux → curve 472 + offset 169 = wrote 641 |
 | Offset ceiling | +511 reachable, wrote 562 |

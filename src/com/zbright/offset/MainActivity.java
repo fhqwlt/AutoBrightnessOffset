@@ -246,13 +246,17 @@ public class MainActivity extends Activity implements SeekBar.OnSeekBarChangeLis
                         lastLux = lux;
                         lastOutdoor = outdoor;
                         lastNightSub = nightSub;
-                        StringBuilder sb = new StringBuilder();
-                        sb.append(String.format("环境光 %.1f lux → 曲线 %d / 目标 %d / 已写入 %d",
+                        StringBuilder line = new StringBuilder();
+                        line.append(String.format("环境光 %.1f lux → 曲线 %d / 目标 %d / 已写入 %d",
                                 lux, base, target, written));
-                        if (nightSub > 0) sb.append(" · 夜间 −").append(nightSub);
-                        if (outdoor) sb.append(" · 户外高亮");
-                        tvLive.setText(sb.toString());
+                        if (nightSub > 0) line.append(" · 夜间 −").append(nightSub);
+                        if (outdoor) line.append(" · 户外高亮");
+                        tvLive.setText(line.toString());
                         if (!binding) {
+                            // 手动调亮度会被引擎换算成新的偏移量，这里跟着刷新，不把手动值拉回去
+                            int off = OffsetStore.getOffset(MainActivity.this);
+                            showOffset(off);
+                            if (!dragging && sb != null) sb.setProgress(off + lim);
                             updateNightUi();
                             updateOutdoorUi();
                             needThemeSwitch();

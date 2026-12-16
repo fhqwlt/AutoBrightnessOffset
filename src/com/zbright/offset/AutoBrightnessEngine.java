@@ -1,6 +1,7 @@
 package com.zbright.offset;
 
 import android.content.Context;
+import android.database.ContentObserver;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -44,6 +45,19 @@ public class AutoBrightnessEngine implements SensorEventListener {
     private int animFrom;
     private int animTo;
     private int animFrame;
+    /** 自己正在推渐变时不接管外部写入 */
+    private volatile boolean animating = false;
+    private ContentObserver brightObserver;
+    /** 手动改亮度的瞬间值，避免被自己的写盘覆盖掉 */
+    private volatile int manualValue = -1;
+
+    /** 用户手动改亮度后的接管：把手动值换算成偏移量存下来 */
+    private final Runnable adoptTask = new Runnable() {
+        @Override
+        public void run() {
+            adoptExternal();
+        }
+    };
 
     public AutoBrightnessEngine(Context ctx, BrightnessCurve curve) {
         this.ctx = ctx.getApplicationContext();
@@ -67,6 +81,7 @@ public class AutoBrightnessEngine implements SensorEventListener {
         }
         ui.removeCallbacks(modeGuard);
         ui.post(modeGuard);
+        watchBrightness();
         evaluate();
         ui.removeCallbacks(timeTick);
         ui.postDelayed(timeTick, 15000);
@@ -75,14 +90,70 @@ public class AutoBrightnessEngine implements SensorEventListener {
     /** 息屏时暂停，避免锁屏期间反复写 setting */
     public void pause() {
         running = false;
+        animating = false;
         anim.removeCallbacks(tick);
         ui.removeCallbacks(timeTick);
+        ui.removeCallbacks(adoptTask);
+        unwatchBrightness();
         if (sm != null) {
             try {
                 sm.unregisterListener(this);
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    /** 监听 SCREEN_BRIGHTNESS：别人（手动滑条 / 系统设置 / 系统自动亮度）改了，就跟过去 */
+    private void watchBrightness() {
+        if (brightObserver != null) return;
+        brightObserver = new ContentObserver(ui) {
+            @Override
+            public void onChange(boolean selfChange) {
+                if (!running) return;
+                if (!animating) manualValue = readCurrent();
+                ui.removeCallbacks(adoptTask);
+                ui.postDelayed(adoptTask, 250);
+            }
+        };
+        try {
+            ctx.getContentResolver().registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS),
+                    false, brightObserver);
+        } catch (Throwable t) {
+            brightObserver = null;
+        }
+    }
+
+    private void unwatchBrightness() {
+        if (brightObserver == null) return;
+        try {
+            ctx.getContentResolver().unregisterContentObserver(brightObserver);
+        } catch (Throwable ignored) {
+        }
+        brightObserver = null;
+    }
+
+    /**
+     * 手动亮度优先：外部写入的值直接反推成偏移量存起来，曲线（基准）不动，
+     * 之后仍按"曲线 + 新的偏移量"接管，不会把手动调整拉回去。
+     */
+    private void adoptExternal() {
+        if (!running || animating) return;
+        if (curBase <= 0) return;
+        int cur = manualValue >= 0 ? manualValue : readCurrent();
+        manualValue = -1;
+        if (lastWritten >= 0 && Math.abs(cur - lastWritten) <= 2) return;
+        // 户外高亮期间目标是上限，手动值没有偏移量语义，不接管
+        if (outdoorOn) return;
+        int lim = Math.max(60, curve.settingMax / 4);
+        int want = cur + curNightSub - curBase;
+        if (want > lim) want = lim;
+        if (want < -lim) want = -lim;
+        if (Math.abs(want - OffsetStore.getOffset(ctx)) <= 2) return;
+        OffsetStore.setOffset(ctx, want);
+        lastTarget = -1;
+        evaluate();
+        publish();
     }
 
     public void stop() {
@@ -167,9 +238,11 @@ public class AutoBrightnessEngine implements SensorEventListener {
         animTo = target;
         animFrame = 0;
         if (animFrom == animTo) {
+            animating = false;
             write(animTo);
             return;
         }
+        animating = true;
         anim.post(tick);
     }
 
@@ -183,13 +256,18 @@ public class AutoBrightnessEngine implements SensorEventListener {
             float eased = 1f - (1f - t) * (1f - t);
             int v = Math.round(animFrom + (animTo - animFrom) * eased);
             write(v);
-            if (animFrame < total) anim.postDelayed(this, 35);
+            if (animFrame < total) {
+                anim.postDelayed(this, 35);
+            } else {
+                animating = false;
+            }
         }
     };
 
     private void write(int v) {
         if (v == lastWritten) return;
         lastWritten = v;
+        manualValue = -1;
         try {
             Settings.System.putInt(ctx.getContentResolver(),
                     Settings.System.SCREEN_BRIGHTNESS, v);

@@ -135,7 +135,7 @@ public class MainActivity extends Activity implements SeekBar.OnSeekBarChangeLis
         sb.setMax(lim * 2);
         sb.setOnSeekBarChangeListener(this);
 
-        sbNightPercent.setMax(NightSchedule.MAX_SUB);
+        sbNightPercent.setMax(NightSchedule.maxSub(this));
         sbNightStart.setMax(23);
         sbNightEnd.setMax(23);
 

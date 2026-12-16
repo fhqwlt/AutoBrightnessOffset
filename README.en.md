@@ -32,7 +32,7 @@ The APK is self-signed (RSA 2048, valid until 2056) and is not distributed throu
 1. Open the app → "Grant: Modify system settings" → find "Brightness Offset" in the list → allow
 2. Go back → "Enable: Accessibility service" → find "Brightness Offset · Auto control" → turn it on
 3. Drag the "Offset" slider to the amount you want (negative is darker, positive is brighter). The slider spans ±(settingMax ÷ 4) — ±511 on this device, not a fixed ±100
-4. (Optional) Under "Night dimming", set the start/end hour and how much to subtract at night, e.g. 22:00–07:00 by 90
+4. (Optional) Under "Night dimming", set the start/end hour and how much to subtract at night, e.g. 22:00–07:00 by 90; its range matches the offset slider, 0 ~ settingMax ÷ 4 (0–511 here)
 5. (Optional) Under "Outdoor highlight", set the trigger threshold; 4k lux by default
 
 Quit the app when done. **No persistent notification is needed**: the accessibility service is bound automatically by the system after boot, which is exactly why it is used as the carrier.
@@ -56,6 +56,7 @@ written  = clamp( combined − night deduction )     deduction ∈ [0, configure
 ```
 
 - No percentage factor: it **subtracts a fixed amount in the darker direction** on top of your normal offset, so what you set is what you get
+- Its range matches the offset slider: `0 ~ settingMax ÷ 4`, i.e. **0–511 here**, the same unit as the ±511 offset. Since the corrected curve now produces bases of 400–2047, 90 is a small step — you can pull it all the way to 511
 - The deduction ramps linearly over **40 minutes at each end** (0 → target), so 22:00 doesn't snap darker; it fades back to 0 by 07:00
 - It **re-checks every 30 seconds**, so the switch happens on time even if the phone is lying still
 - Backlight only — nothing is drawn on top of the screen

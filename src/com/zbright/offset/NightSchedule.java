@@ -2,6 +2,7 @@ package com.zbright.offset;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 
 import java.util.Calendar;
 
@@ -28,7 +29,29 @@ public final class NightSchedule {
     public static final int RAMP_MIN = 40;
     /** 默认夜间再减多少（setting 单位） */
     public static final int DEFAULT_SUB = 90;
-    public static final int MAX_SUB = 400;
+    /** 旧版本的上限，仅作兜底 */
+    private static final int MAX_SUB = 400;
+
+    private static int sMaxSub = 0;
+
+    /**
+     * 夜间再减的上限：与偏移量滑条同量程（settingMax ÷ 4，本机 511），
+     * 曲线修正后基础亮度到了 400~2047，原来 0~400 的行程不够用了。
+     */
+    public static int maxSub(Context c) {
+        if (sMaxSub == 0) {
+            int max = 2047;
+            try {
+                Resources res = c.getResources();
+                int id = res.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android");
+                if (id != 0) max = res.getInteger(id);
+            } catch (Throwable ignored) {
+            }
+            if (max < 2) max = 2047;
+            sMaxSub = Math.max(60, max / 4);
+        }
+        return sMaxSub;
+    }
 
     private NightSchedule() {
     }
@@ -61,17 +84,19 @@ public final class NightSchedule {
         sp(c).edit().putInt(K_END, clampHour(v)).apply();
     }
 
-    /** 夜间再减多少，0~MAX_SUB */
+    /** 夜间再减多少，0~maxSub() */
     public static int subtract(Context c) {
         int v = sp(c).getInt(K_SUB, DEFAULT_SUB);
+        int max = maxSub(c);
         if (v < 0) v = 0;
-        if (v > MAX_SUB) v = MAX_SUB;
+        if (v > max) v = max;
         return v;
     }
 
     public static void setSubtract(Context c, int v) {
+        int max = maxSub(c);
         if (v < 0) v = 0;
-        if (v > MAX_SUB) v = MAX_SUB;
+        if (v > max) v = max;
         sp(c).edit().putInt(K_SUB, v).apply();
     }
 

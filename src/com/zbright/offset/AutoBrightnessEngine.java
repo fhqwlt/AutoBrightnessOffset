@@ -50,6 +50,8 @@ public class AutoBrightnessEngine implements SensorEventListener {
     private ContentObserver brightObserver;
     /** 手动改亮度的瞬间值，避免被自己的写盘覆盖掉 */
     private volatile int manualValue = -1;
+    /** 手动调整前后的静默期，这期间不写盘（防止插一帧导致闪） */
+    private volatile long holdUntil = 0L;
 
     /** 用户手动改亮度后的接管：把手动值换算成偏移量存下来 */
     private final Runnable adoptTask = new Runnable() {
@@ -110,7 +112,13 @@ public class AutoBrightnessEngine implements SensorEventListener {
             @Override
             public void onChange(boolean selfChange) {
                 if (!running) return;
-                if (!animating) manualValue = readCurrent();
+                manualValue = readCurrent();
+                // 不是自己写的：立刻停掉渐变并短暂封锁写盘，避免拖滑条时被插一帧
+                if (lastWritten < 0 || Math.abs(manualValue - lastWritten) > 2) {
+                    anim.removeCallbacks(tick);
+                    animating = false;
+                    holdUntil = SystemClock.elapsedRealtime() + 600L;
+                }
                 ui.removeCallbacks(adoptTask);
                 ui.postDelayed(adoptTask, 250);
             }
@@ -137,22 +145,34 @@ public class AutoBrightnessEngine implements SensorEventListener {
      * 手动亮度优先：外部写入的值直接反推成偏移量存起来，曲线（基准）不动，
      * 之后仍按"曲线 + 新的偏移量"接管，不会把手动调整拉回去。
      */
+    /**
+     * 手动亮度优先：外部写入的值直接反推成偏移量存起来，曲线（基准）不动，
+     * 之后仍按"曲线 + 新的偏移量"接管。
+     * 关键：这里**不写盘**——手动值就是用户要的亮度，写一次就会闪一下。
+     * 只把引擎自己的状态对齐到这个值，后续环境光变化才继续按曲线走。
+     */
     private void adoptExternal() {
-        if (!running || animating) return;
+        if (!running) return;
         if (curBase <= 0) return;
         int cur = manualValue >= 0 ? manualValue : readCurrent();
         manualValue = -1;
-        if (lastWritten >= 0 && Math.abs(cur - lastWritten) <= 2) return;
+        if (lastWritten >= 0 && Math.abs(cur - lastWritten) <= 2) return; // 自己写的
         // 户外高亮期间目标是上限，手动值没有偏移量语义，不接管
         if (outdoorOn) return;
         int lim = Math.max(60, curve.settingMax / 4);
         int want = cur + curNightSub - curBase;
         if (want > lim) want = lim;
         if (want < -lim) want = -lim;
-        if (Math.abs(want - OffsetStore.getOffset(ctx)) <= 2) return;
-        OffsetStore.setOffset(ctx, want);
-        lastTarget = -1;
-        evaluate();
+        // 立刻停掉可能还在跑的渐变，否则帧动画会把手动值顶掉
+        anim.removeCallbacks(tick);
+        animating = false;
+        if (Math.abs(want - OffsetStore.getOffset(ctx)) > 1) {
+            OffsetStore.setOffset(ctx, want);
+        }
+        // 认可屏上的手动值，不重写：lastWritten/lastTarget 都对齐它，避免下一拍又渐变一次
+        int stored = OffsetStore.getOffset(ctx);
+        lastWritten = cur;
+        lastTarget = clamp(curBase + stored - curNightSub);
         publish();
     }
 
@@ -186,6 +206,7 @@ public class AutoBrightnessEngine implements SensorEventListener {
     /** 立刻按当前环境光重算一次 */
     public void evaluate() {
         if (smooth < 0f) return;
+        if (SystemClock.elapsedRealtime() < holdUntil) return; // 手动调整静默期，不插写盘
         int base = curve.luxToSetting(smooth);
         curBase = base;
 

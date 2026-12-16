@@ -6,12 +6,19 @@ import android.content.res.TypedArray;
 
 /**
  * 从 framework 资源里读出手机自己的自动亮度曲线：
- *   config_autoBrightnessLevels          环境光断点(lux, 升序)
- *   config_autoBrightnessLcdBacklightValues  对应的 setting 目标值(0..settingMax)
+ *   config_autoBrightnessLevels              环境光断点(lux, 升序)
+ *   config_autoBrightnessDisplayValuesNits   每个断点对应的屏幕亮度(nits)
+ *   config_autoBrightnessLcdBacklightValues  老式 0~255 等级的背光值
  *
- * 读不到时退回一条通用曲线，形态接近 AOSP 默认。
- * 注意：这里算出来的是 setting 域的值，写进 SCREEN_BRIGHTNESS 后
- * 系统仍会用它自己的 setting→背光映射曲线，所以"按手机曲线"这一层永远成立。
+ * 两条曲线都必须换算到 setting 域(本机 8~2047)才能写进 SCREEN_BRIGHTNESS：
+ *   等级曲线(0~255)  → setting = 值 × settingMax / 255
+ *   nits 曲线        → 本 ROM 实测同样是 setting = nits × settingMax / 255
+ *     （Flyme 的 RRO 把 nits 数组当 0~255 等级曲线用：环境光 15.8 lux 时 nits≈53.4，
+ *       ×2047/255 = 429，与系统自己写出的 screen_brightness=429 一致；
+ *       19 lux 时算得 474，系统实测 465）
+ *   早先的版本把 0~255 的数值直接当 setting 值写，于是"偏移量 0"比系统暗了一个数量级。
+ *
+ * 两者都读不到时退回一条通用曲线。
  */
 public final class BrightnessCurve {
 
@@ -32,31 +39,51 @@ public final class BrightnessCurve {
         settingMin = Math.max(1, Math.min(min, settingMax - 1));
 
         float[] levels = fArr(res, "config_autoBrightnessLevels");
+        float[] nits = fArr(res, "config_autoBrightnessDisplayValuesNits");
         int[] back = iArr(res, "config_autoBrightnessLcdBacklightValues");
 
-        boolean ok = levels != null && levels.length > 0 && back != null && back.length >= 2;
-        if (ok) {
+        // 等级(0~255) → setting 域的换算系数
+        final float levelScale = settingMax / 255f;
+
+        if (levels != null && levels.length > 0 && nits != null && nits.length >= 2) {
+            // nits 曲线：nits[i] 对应 levels[i-1]，nits[0] 对应 0 lux
+            int n = Math.min(nits.length, levels.length + 1);
+            levelCount = levels.length;
+            xs = new float[n];
+            ys = new float[n];
+            xs[0] = 0f;
+            ys[0] = nits[0] * levelScale;
+            for (int i = 1; i < n; i++) {
+                xs[i] = levels[i - 1];
+                ys[i] = nits[i] * levelScale;
+            }
+            fromSystem = true;
+        } else if (levels != null && levels.length > 0 && back != null && back.length >= 2) {
             int n = levels.length;
             levelCount = n;
+            // 少数 ROM 的这组值本来就是 setting 域(上千)，超过 300 就不再缩放
+            int maxBack = 0;
+            for (int v : back) if (v > maxBack) maxBack = v;
+            float scale = maxBack > 300 ? 1f : levelScale;
             if (back.length >= n + 2) {
                 // AOSP 语义：back 比 levels 多出首尾各一个
                 xs = new float[n + 2];
                 ys = new float[n + 2];
                 xs[0] = 0f;
-                ys[0] = back[0];
+                ys[0] = back[0] * scale;
                 for (int i = 0; i < n; i++) {
                     xs[i + 1] = levels[i];
-                    ys[i + 1] = back[i + 1];
+                    ys[i + 1] = back[i + 1] * scale;
                 }
                 xs[n + 1] = 200000f;
-                ys[n + 1] = back[n + 1];
+                ys[n + 1] = back[n + 1] * scale;
             } else {
-                // 一一对应
+                // 一一对应（本机就是这条：8 个等级值铺在前 8 个断点上）
                 xs = new float[n];
                 ys = new float[n];
                 for (int i = 0; i < n; i++) {
                     xs[i] = levels[i];
-                    ys[i] = back[Math.min(i, back.length - 1)];
+                    ys[i] = back[Math.min(i, back.length - 1)] * scale;
                 }
             }
             fromSystem = true;

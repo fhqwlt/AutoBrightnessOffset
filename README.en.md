@@ -37,6 +37,17 @@ The APK is self-signed (RSA 2048, valid until 2056) and is not distributed throu
 
 Quit the app when done. **No persistent notification is needed**: the accessibility service is bound automatically by the system after boot, which is exactly why it is used as the carrier.
 
+### How the curve is derived
+
+```
+level → setting:  setting = level × settingMax / 255
+```
+
+- It prefers `config_autoBrightnessDisplayValuesNits` (screen nits per lux breakpoint, breakpoints from `config_autoBrightnessLevels`) and only falls back to `config_autoBrightnessLcdBacklightValues` (0–255 levels) when that is empty
+- Both are **0–255 level values** and must be scaled into the setting domain by `settingMax / 255` (×2047/255 here) before writing. On this ROM the scaled curve gives 429 @15.8 lux and 474 @20.5 lux, while the system's own auto brightness writes 429 and 465 — so an offset of 0 now matches the stock brightness
+- If a ROM already stores setting-domain values (in the thousands), the last entry >300 disables the scaling
+- Earlier v1.2 builds wrote the raw level values as setting values, which made offset 0 about ten times darker than stock (17.9 lux → 33, system 465). Fixed
+
 ### How night dimming is computed
 
 ```
@@ -98,11 +109,12 @@ Signing: `keystore.jks` (local signing key, not committed — generate your own 
 
 | Item | Result |
 |---|---|
-| Curve read | OK, 18 light breakpoints |
+| Curve read | OK, 18 light breakpoints (via `config_autoBrightnessDisplayValuesNits`) |
 | Setting domain | 8 ~ 2047 (not 255; hardcoding 255 would cap you at 12% brightness) |
 | Takeover works | Manual brightness 494 → computed 31 from 8.44 lux |
 | Resists external writes | Forced to 1500 externally, pulled back to the curve value within 3 s |
-| Offset applied | 24.1 lux → base 53 + offset 78 = wrote 144 |
+| Matches stock | Same ambient: offset 0 wrote 474, system auto brightness wrote 465 (2% apart) |
+| Offset applied | 17.9 lux → curve 472 + offset 169 = wrote 641 |
 | Offset ceiling | +511 reachable, wrote 562 |
 | Autostart after reboot | Service comes up on its own; accessibility setting and offset both retained |
 | Crashes | Nothing abnormal in logcat |

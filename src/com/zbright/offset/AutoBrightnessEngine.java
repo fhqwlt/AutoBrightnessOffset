@@ -279,9 +279,10 @@ public class AutoBrightnessEngine implements SensorEventListener {
         } else {
             target = clamp(base + OffsetStore.getOffset(ctx) - curNightSub);
         }
-        // 变化太小就当没变：8% 以内肉眼几乎看不出，免得环境光轻微抖动也一直重排过渡
+        // 变化太小就当没变，免得环境光轻微抖动也一直重排过渡。
+        // 死区必须极小：偏移量 0 时「已写入」必须等于曲线，只剩 ±2 个单位的容差防止来回抖。
         int now = lastWritten > 0 ? lastWritten : curve.settingMax / 2;
-        int tol = Math.max(6, now / 12);
+        int tol = Math.max(2, now / 300);
         if (lastTarget >= 0 && pendingTarget < 0 && Math.abs(target - lastTarget) < tol) {
             return; // 已经在目标上，且没有等待中的新目标
         }
@@ -417,7 +418,9 @@ public class AutoBrightnessEngine implements SensorEventListener {
         lastPublish = now;
         Listener l = listener;
         if (l != null) {
-            l.onState(smooth, curBase, lastTarget, lastWritten, outdoorOn, curNightSub);
+            // 「目标」显示引擎正在奔向的值（含等待中的新目标），否则曲线/目标 看着对不上
+            int shown = pendingTarget >= 0 ? pendingTarget : lastTarget;
+            l.onState(smooth, curBase, shown, lastWritten, outdoorOn, curNightSub);
         }
     }
 }

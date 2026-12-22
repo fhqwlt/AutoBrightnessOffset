@@ -55,7 +55,7 @@ Reacting to every flicker of ambient light makes the screen flash when a hand sw
 - **Wait 1.2 s before moving.** A new target is held for 1.2 s; further changes during that window only update where it is heading and **do not extend the wait** (an earlier attempt kept resetting the timer, which froze brightness entirely — fixed)
 - Short blips are dropped: a 500 ms bright pulse produced zero writes in testing
 - After the wait it does **not jump**: a 0.8 s – 1.9 s smoothstep ramp, light at the start, faster in the middle, easing out at the end
-- Changes smaller than **8%** of the current brightness are treated as noise, so a gently wobbling sensor does not keep re-queueing transitions
+- A change is ignored only when it is **within ±2 brightness units** (an earlier build used 8%, which meant that at offset 0 the written value could sit a full 8% below the curve — the "baseline" was quietly dimmed)
 - Dragging the offset slider in the UI bypasses this buffer and uses a short 0.26 s ramp, so the slider still feels responsive
 
 ### Manual adjustment wins
@@ -132,6 +132,10 @@ Signing: `keystore.jks` (local signing key, not committed — generate your own 
 | Takeover works | Manual brightness 494 → computed 31 from 8.44 lux |
 | Manual wins | Setting brightness to 900 by hand is converted into an offset and kept (the app stays around 900 instead of pulling it back) |
 | Matches stock | Same ambient: offset 0 wrote 474, system auto brightness wrote 465 (2% apart) |
+| Offset 0 vs stock curve (re-checked) | App disabled and stock auto brightness enabled for comparison: at 7 lux stock wrote 244 vs curve 250; at 9 lux stock 295 vs curve 293 — 0.7%–2.4% apart, inside one-lux reading error |
+| Offset 0 does not shift the baseline | After the fix: 105.7 lux → curve 607 / target 607 / written 606; continuous sampling in the 200 lux range kept target equal to the curve, with only a 1–2 unit write lag |
+| Slow ramp | 20 → 900 lux: no movement for the first 1.2 s, then 413 → 432 → 551 → 751 → 990 → 1207 → 1443 → 1595 → 1702 over ~1.5 s |
+| Short blips ignored | A 900 lux pulse lasting 500 ms caused zero writes over 3.5 s of sampling |
 | Offset applied | 17.9 lux → curve 472 + offset 169 = wrote 641 |
 | Offset ceiling | +511 reachable, wrote 562 |
 | Autostart after reboot | Service comes up on its own; accessibility setting and offset both retained |

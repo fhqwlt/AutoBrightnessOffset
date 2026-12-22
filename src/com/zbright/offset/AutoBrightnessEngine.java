@@ -44,14 +44,46 @@ public class AutoBrightnessEngine implements SensorEventListener {
 
     private int animFrom;
     private int animTo;
-    private int animFrame;
+    private long animStart;
+    private int animDur;
     /** 自己正在推渐变时不接管外部写入 */
     private volatile boolean animating = false;
+    /** 待生效的目标值：等光线稳下来才真的走过去 */
+    private volatile int pendingTarget = -1;
     private ContentObserver brightObserver;
     /** 手动改亮度的瞬间值，避免被自己的写盘覆盖掉 */
     private volatile int manualValue = -1;
     /** 手动调整前后的静默期，这期间不写盘（防止插一帧导致闪） */
     private volatile long holdUntil = 0L;
+
+    /**
+     * 光线稳定判定：目标值变了不立刻动，先等这么久。
+     * 期间又有新值就把计时重来，所以手从传感器上方扫一下（几百毫秒的明暗）根本不会被执行。
+     */
+    private static final long SETTLE_MS = 1200L;
+
+    /**
+     * 光线变了先等 SETTLE_MS 再动，且这个截止时间**只从第一拍开始算**，后面的变化只更新目标值、不延长等待。
+     * 这样两个效果同时成立：短促的明暗（手扫过传感器、一道车灯）当场被丢掉；
+     * 而持续抖动也不会把定时器一直往后推、导致亮度永远不更新。
+     */
+    private final Runnable settleTask = new Runnable() {
+        @Override
+        public void run() {
+            if (!running) return;
+            int t = pendingTarget;
+            pendingTarget = -1;
+            if (t < 0) return;
+            if (SystemClock.elapsedRealtime() < holdUntil) {
+                // 手动调整的静默期还没过，往后挪一点点再看
+                pendingTarget = t;
+                anim.postDelayed(this, 250);
+                return;
+            }
+            lastTarget = t;
+            aim(t, false);
+        }
+    };
 
     /** 用户手动改亮度后的接管：把手动值换算成偏移量存下来 */
     private final Runnable adoptTask = new Runnable() {
@@ -84,7 +116,7 @@ public class AutoBrightnessEngine implements SensorEventListener {
         ui.removeCallbacks(modeGuard);
         ui.post(modeGuard);
         watchBrightness();
-        evaluate();
+        evaluateNow();
         ui.removeCallbacks(timeTick);
         ui.postDelayed(timeTick, 15000);
     }
@@ -94,6 +126,8 @@ public class AutoBrightnessEngine implements SensorEventListener {
         running = false;
         animating = false;
         anim.removeCallbacks(tick);
+        anim.removeCallbacks(settleTask);
+        pendingTarget = -1;
         ui.removeCallbacks(timeTick);
         ui.removeCallbacks(adoptTask);
         unwatchBrightness();
@@ -116,6 +150,8 @@ public class AutoBrightnessEngine implements SensorEventListener {
                 // 不是自己写的：立刻停掉渐变并短暂封锁写盘，避免拖滑条时被插一帧
                 if (lastWritten < 0 || Math.abs(manualValue - lastWritten) > 2) {
                     anim.removeCallbacks(tick);
+                    anim.removeCallbacks(settleTask);
+                    pendingTarget = -1;
                     animating = false;
                     holdUntil = SystemClock.elapsedRealtime() + 600L;
                 }
@@ -163,8 +199,10 @@ public class AutoBrightnessEngine implements SensorEventListener {
         int want = cur + curNightSub - curBase;
         if (want > lim) want = lim;
         if (want < -lim) want = -lim;
-        // 立刻停掉可能还在跑的渐变，否则帧动画会把手动值顶掉
+        // 立刻停掉可能还在跑的渐变与等待中的目标，否则帧动画会把手动值顶掉
         anim.removeCallbacks(tick);
+        anim.removeCallbacks(settleTask);
+        pendingTarget = -1;
         animating = false;
         if (Math.abs(want - OffsetStore.getOffset(ctx)) > 1) {
             OffsetStore.setOffset(ctx, want);
@@ -193,7 +231,8 @@ public class AutoBrightnessEngine implements SensorEventListener {
         if (smooth < 0f) {
             smooth = raw;
         } else {
-            smooth = smooth * 0.85f + raw * 0.15f;
+            // 比原来更黏一点：单帧的明暗抖动传不到曲线上
+            smooth = smooth * 0.88f + raw * 0.12f;
         }
         evaluate();
         publish();
@@ -203,8 +242,17 @@ public class AutoBrightnessEngine implements SensorEventListener {
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
     }
 
-    /** 立刻按当前环境光重算一次 */
+    /** 立刻按当前环境光重算一次（走"先等光线稳定"的慢路径，传感器与定时器都用它） */
     public void evaluate() {
+        evaluate(false);
+    }
+
+    /** 界面动过偏移量：跳过等待，立刻开始过渡 */
+    public void evaluateNow() {
+        evaluate(true);
+    }
+
+    private void evaluate(boolean quick) {
         if (smooth < 0f) return;
         if (SystemClock.elapsedRealtime() < holdUntil) return; // 手动调整静默期，不插写盘
         int base = curve.luxToSetting(smooth);
@@ -231,11 +279,26 @@ public class AutoBrightnessEngine implements SensorEventListener {
         } else {
             target = clamp(base + OffsetStore.getOffset(ctx) - curNightSub);
         }
-        if (lastTarget >= 0 && Math.abs(target - lastTarget) < Math.max(1, curve.settingMax / 100)) {
+        // 变化太小就当没变：8% 以内肉眼几乎看不出，免得环境光轻微抖动也一直重排过渡
+        int now = lastWritten > 0 ? lastWritten : curve.settingMax / 2;
+        int tol = Math.max(6, now / 12);
+        if (lastTarget >= 0 && pendingTarget < 0 && Math.abs(target - lastTarget) < tol) {
+            return; // 已经在目标上，且没有等待中的新目标
+        }
+        if (pendingTarget >= 0 && Math.abs(target - pendingTarget) < 1) {
+            return; // 等的东西没变
+        }
+        if (quick) {
+            anim.removeCallbacks(settleTask);
+            pendingTarget = -1;
+            lastTarget = target;
+            aim(target, true);
             return;
         }
-        lastTarget = target;
-        aim(target);
+        // 慢路径：记下目标；只有还没排上队时才起计时，后续变化不延长等待
+        boolean queued = pendingTarget >= 0;
+        pendingTarget = target;
+        if (!queued) anim.postDelayed(settleTask, SETTLE_MS);
     }
 
     private int clamp(int v) {
@@ -253,16 +316,30 @@ public class AutoBrightnessEngine implements SensorEventListener {
         }
     }
 
-    private void aim(int target) {
+    /**
+     * 开始一次过渡。
+     * 慢路径按差值给时长（0.8 秒起、最多 1.9 秒），用 smoothstep 缓动：
+     * 起步几乎不动、中间最快、末尾收住，视觉上是"慢慢推上去"而不是"啪一下到位"。
+     * quick 只在界面拖偏移量时用，短一点免得手感发木。
+     */
+    private void aim(int target, boolean quick) {
         anim.removeCallbacks(tick);
         animFrom = lastWritten >= 0 ? lastWritten : readCurrent();
         animTo = target;
-        animFrame = 0;
         if (animFrom == animTo) {
             animating = false;
             write(animTo);
             return;
         }
+        int delta = Math.abs(animTo - animFrom);
+        int maxD = Math.max(1, curve.settingMax);
+        if (quick) {
+            animDur = 260;
+        } else {
+            animDur = 800 + (int) (1100.0 * Math.min(1.0, delta / (double) maxD));
+            if (animDur > 1900) animDur = 1900;
+        }
+        animStart = SystemClock.elapsedRealtime();
         animating = true;
         anim.post(tick);
     }
@@ -271,17 +348,19 @@ public class AutoBrightnessEngine implements SensorEventListener {
         @Override
         public void run() {
             if (!running) return;
-            animFrame++;
-            final int total = 10;
-            float t = Math.min(1f, animFrame / (float) total);
-            float eased = 1f - (1f - t) * (1f - t);
+            long now = SystemClock.elapsedRealtime();
+            float t = animDur <= 0 ? 1f : (now - animStart) / (float) animDur;
+            if (t > 1f) t = 1f;
+            // smoothstep：起手很轻，越走越快，末尾收平
+            float eased = t * t * (3f - 2f * t);
             int v = Math.round(animFrom + (animTo - animFrom) * eased);
-            write(v);
-            if (animFrame < total) {
-                anim.postDelayed(this, 35);
-            } else {
+            if (t >= 1f) {
+                write(animTo);
                 animating = false;
+                return;
             }
+            write(v);
+            anim.postDelayed(this, 30);
         }
     };
 

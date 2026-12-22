@@ -51,7 +51,7 @@ public class BrightnessService extends AccessibilityService {
             if (OffsetStore.isEnabled(this)) startEngine();
             return;
         }
-        engine.evaluate();
+        engine.evaluateNow();
     }
 
     private void startEngine() {

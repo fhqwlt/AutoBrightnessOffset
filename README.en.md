@@ -48,6 +48,16 @@ level → setting:  setting = level × settingMax / 255
 - If a ROM already stores setting-domain values (in the thousands), the last entry >300 disables the scaling
 - Earlier v1.2 builds wrote the raw level values as setting values, which made offset 0 about ten times darker than stock (17.9 lux → 33, system 465). Fixed
 
+### How slowly it reacts
+
+Reacting to every flicker of ambient light makes the screen flash when a hand sweeps past the sensor. v1.3 buffers it in two stages:
+
+- **Wait 1.2 s before moving.** A new target is held for 1.2 s; further changes during that window only update where it is heading and **do not extend the wait** (an earlier attempt kept resetting the timer, which froze brightness entirely — fixed)
+- Short blips are dropped: a 500 ms bright pulse produced zero writes in testing
+- After the wait it does **not jump**: a 0.8 s – 1.9 s smoothstep ramp, light at the start, faster in the middle, easing out at the end
+- Changes smaller than **8%** of the current brightness are treated as noise, so a gently wobbling sensor does not keep re-queueing transitions
+- Dragging the offset slider in the UI bypasses this buffer and uses a short 0.26 s ramp, so the slider still feels responsive
+
 ### Manual adjustment wins
 
 - When you change brightness by hand (quick settings slider, Settings), the app **does not fight it**: that value is converted into an offset, `offset = manual value + night deduction − curve value`

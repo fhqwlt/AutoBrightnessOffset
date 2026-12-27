@@ -3,6 +3,8 @@ package com.zbright.offset;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -62,11 +64,74 @@ public class MainActivity extends Activity implements SeekBar.OnSeekBarChangeLis
     private boolean dragging;
     private boolean pendingTheme;
 
+    private int dp(float v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /** 整窗渐变底：深色近黑蓝，浅色浅灰白 */
+    private void applySkin() {
+        if (svRoot == null) return;
+        svRoot.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                darkUi ? new int[]{0xFF0B1017, 0xFF121A26}
+                       : new int[]{0xFFF7F9FC, 0xFFE6ECF4}));
+        tintControls();
+    }
+
+    /** 厂商主题会给 Switch / SeekBar 上橙色，这里强制统一成蓝 */
+    private void tintControls() {
+        int acc = darkUi ? 0xFF5B9BFF : 0xFF2F7BEA;
+        int track = darkUi ? 0x665B9BFF : 0x552F7BEA;
+        ColorStateList accList = ColorStateList.valueOf(acc);
+        ColorStateList trackList = ColorStateList.valueOf(track);
+        ColorStateList baseList = ColorStateList.valueOf(darkUi ? 0x33FFFFFF : 0x1F000000);
+        Switch[] switches = new Switch[]{sw, swNight, swOutdoor};
+        for (Switch s : switches) {
+            if (s == null) continue;
+            if (s.getThumbDrawable() != null) s.getThumbDrawable().setTintList(accList);
+            if (s.getTrackDrawable() != null) s.getTrackDrawable().setTintList(trackList);
+        }
+        SeekBar[] bars = new SeekBar[]{sb, sbNightPercent, sbNightStart, sbNightEnd, sbOutdoor};
+        for (SeekBar b : bars) {
+            if (b == null) continue;
+            b.setProgressTintList(accList);
+            b.setThumbTintList(accList);
+            b.setProgressBackgroundTintList(baseList);
+        }
+    }
+
+    private int cText() {
+        return darkUi ? 0xFFE9F0F8 : 0xFF16202B;
+    }
+
+    private int cSub() {
+        return darkUi ? 0xFF8C99AB : 0xFF5D6B7A;
+    }
+
+    /**
+     * 厂商主题（Flyme）会给 TextView 套自己的偏暖字色，textColorPrimary 被忽略。
+     * 这里把没被业务代码着色的文字统一刷成主题正文/次要色；绿红蓝这类状态色保留。
+     */
+    private void recolorTexts(View v) {
+        if (v instanceof android.widget.TextView) {
+            android.widget.TextView t = (android.widget.TextView) v;
+            int cur = t.getCurrentTextColor();
+            boolean state = cur == cGreen() || cur == cRed() || cur == cBlue() || cur == cOrange();
+            if (!state) {
+                float big = 15f * getResources().getDisplayMetrics().scaledDensity;
+                t.setTextColor(t.getTextSize() >= big ? cText() : cSub());
+            }
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup gp = (ViewGroup) v;
+            for (int i = 0; i < gp.getChildCount(); i++) recolorTexts(gp.getChildAt(i));
+        }
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         darkUi = NightSchedule.isDarkUiNow(this);
-        setTheme(darkUi ? android.R.style.Theme_DeviceDefault
-                : android.R.style.Theme_DeviceDefault_Light);
+        setTheme(darkUi ? R.style.AppThemeDark : R.style.AppTheme);
         super.onCreate(b);
         setContentView(R.layout.activity_main);
 
@@ -99,6 +164,23 @@ public class MainActivity extends Activity implements SeekBar.OnSeekBarChangeLis
         Button btnAcc = (Button) findViewById(R.id.btnAcc);
 
         svRoot = (ScrollView) findViewById(R.id.scrollRoot);
+        applySkin();
+        recolorTexts(svRoot);
+        TextView btnSet = (TextView) findViewById(R.id.btnSettings);
+        if (btnSet != null) {
+            btnSet.setTextColor(darkUi ? 0xFF5B9BFF : 0xFF2F7BEA);
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(12));
+            g.setColor(darkUi ? 0x14FFFFFF : 0xCCFFFFFF);
+            g.setStroke(Math.max(1, dp(1)), darkUi ? 0x2BFFFFFF : 0x1F000000);
+            btnSet.setBackground(g);
+            btnSet.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+                }
+            });
+        }
         rgNightTheme = (RadioGroup) findViewById(R.id.rgNightTheme);
         rgNightTheme.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
@@ -416,7 +498,7 @@ public class MainActivity extends Activity implements SeekBar.OnSeekBarChangeLis
     }
 
     private int cOrange() {
-        return darkUi ? 0xFFFFB74D : 0xFFEF6C00;
+        return darkUi ? 0xFF5B9BFF : 0xFF2F7BEA;
     }
 
     private void updateOutdoorUi() {
@@ -517,3 +599,6 @@ public class MainActivity extends Activity implements SeekBar.OnSeekBarChangeLis
     public void onStopTrackingTouch(SeekBar seekBar) {
     }
 }
+
+
+

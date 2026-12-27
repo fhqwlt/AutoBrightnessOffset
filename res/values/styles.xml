@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 统一强调色：浅色 #2F7BEA，深色 #5B9BFF；不用厂商主题默认的橙 -->
+    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:colorAccent">#FF2F7BEA</item>
+        <item name="android:colorPrimary">#FF2F7BEA</item>
+        <item name="android:colorPrimaryDark">#FFF7F9FC</item>
+        <item name="android:colorControlActivated">#FF2F7BEA</item>
+        <item name="android:colorControlHighlight">#142F7BEA</item>
+        <item name="android:windowBackground">#FFF7F9FC</item>
+        <item name="android:textColorPrimary">#FF16202B</item>
+        <item name="android:statusBarColor">#FFF7F9FC</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFE6ECF4</item>
+    </style>
+
+    <style name="AppThemeDark" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:colorAccent">#FF5B9BFF</item>
+        <item name="android:colorPrimary">#FF5B9BFF</item>
+        <item name="android:colorPrimaryDark">#FF0B1017</item>
+        <item name="android:colorControlActivated">#FF5B9BFF</item>
+        <item name="android:colorControlHighlight">#33FFFFFF</item>
+        <item name="android:windowBackground">#FF0B1017</item>
+        <item name="android:textColorPrimary">#FFE9F0F8</item>
+        <item name="android:statusBarColor">#FF0B1017</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#FF121A26</item>
+    </style>
+</resources>
+
